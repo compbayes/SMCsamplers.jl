@@ -45,3 +45,36 @@ using Distributions, LinearAlgebra, Random
     @test Ω_f ≈ inv(fisher_nonlin(nothing, μ_f, 1) + inv(Ω̄))
     @test !(Ω_f ≈ Ω_o)
 end
+
+@testset "Laplace filter warns only when the mode search does not converge" begin
+    # Fisher scoring on a Gaussian observation with nonlinear mean h(x) = x₁x₂ converges
+    # linearly, so one iteration is not enough, while the default max_iter is
+    σ = 0.5
+    obs(θ, x, t) = Normal(x[1] * x[2], σ)
+    fisher(θ, x, t) = [x[2], x[1]] * [x[2], x[1]]' / σ^2
+    A, B = collect(1.0 * I(2)), zeros(2)
+    Σₙ = 0.01 * collect(1.0 * I(2))
+    μ, Ω, yt = [1.0, 0.8], [0.3 0.1; 0.1 0.2], 2.0
+    update(max_iter) = SMCsamplers.laplace_kalmanfilter_update(μ, Ω, 0.0, yt, A, B, obs,
+        nothing, Σₙ, 1, nothing, max_iter, fisher)
+
+    @test_logs (:warn, r"did not converge in 1 iterations") update(1)
+    # Converged: no warning and nothing printed
+    printed = mktemp() do path, io
+        @test_logs update(100)
+        redirect_stdout(() -> update(100), io)
+        close(io)
+        read(path, String)
+    end
+    @test isempty(printed)
+
+    # A whole filtering pass on Poisson data, where Optim often stops early because the step
+    # no longer changes x (termination code NoXChange, converged() false): no warning
+    Random.seed!(2)
+    T = 100
+    z = randn(T)
+    y = rand.(Poisson.(exp.(1.0 .+ 0.5 * z)))
+    obspois(θ, x, t) = Poisson(exp(x[1] + x[2] * θ.z[t]))
+    @test_logs FFBS_laplace!(zeros(T + 1, 2), zeros(T), y, A, B, Σₙ, zeros(2),
+        collect(1.0 * I(2)), obspois, (z = z,))
+end

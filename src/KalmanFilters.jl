@@ -336,7 +336,8 @@ xₜ = Axₜ₋₁+ Buₜ + ηₜ,    ηₜ ~ N(0,Σₙ)         State equation
 
 `observation(param, x, t)` returns the distribution of yₜ given xₜ = x. The mode search
 starts at `μ_init`, or at the predicted mean if `μ_init` is nothing, and runs at most
-`max_iter` iterations.
+`max_iter` iterations. A warning is issued if it has not converged after `max_iter`
+iterations.
 
 By default the observed information (negative Hessian of the log posterior) is used both
 in the Newton trust-region iterations and for the covariance at the mode. If
@@ -391,8 +392,11 @@ function laplace_approximation(logposterior, initial_guess, cov_scale=1.0, max_i
     optres = optimize(objective, initial_guess, NewtonTrustRegion(),
         Optim.Options(f_abstol=1e-6, iterations=max_iter))
     θ_mode = Optim.minimizer(optres)
-    if Optim.iterations(optres) > 10
-        println("nIter to mode is larger than 10: $(Optim.iterations(optres))")
+    # Optim may also stop before the limit because the step no longer changes x (at the
+    # mode, with converged() false), so check the limit, not only converged()
+    if Optim.iteration_limit_reached(optres) && !Optim.converged(optres)
+        @warn "Laplace approximation: the mode search did not converge in $max_iter " *
+              "iterations; the approximation is centered at the last iterate"
     end
 
     # Compute Hessian (or expected information) at mode

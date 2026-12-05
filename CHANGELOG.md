@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.4] - 2026-12-05
+### Changed
+- The Laplace filter (`laplace_kalmanfilter_update`, `FFBS_laplace!`) no longer prints
+  "nIter to mode is larger than 10" whenever the mode search needs more than 10
+  iterations (the 10 was hard-coded, independent of `max_iter`). Instead it warns when the
+  mode search has not converged after `max_iter` iterations.
+
 ## [1.3.1] - 2026-10-22
 ### Added
 - `FFBS_laplace!` and `laplace_kalmanfilter_update` take an optional user-supplied
