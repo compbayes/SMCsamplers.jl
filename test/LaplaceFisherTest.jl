@@ -67,4 +67,14 @@ end
         read(path, String)
     end
     @test isempty(printed)
+
+    # A whole filtering pass on Poisson data, where Optim often stops early because the step
+    # no longer changes x (termination code NoXChange, converged() false): no warning
+    Random.seed!(2)
+    T = 100
+    z = randn(T)
+    y = rand.(Poisson.(exp.(1.0 .+ 0.5 * z)))
+    obspois(θ, x, t) = Poisson(exp(x[1] + x[2] * θ.z[t]))
+    @test_logs FFBS_laplace!(zeros(T + 1, 2), zeros(T), y, A, B, Σₙ, zeros(2),
+        collect(1.0 * I(2)), obspois, (z = z,))
 end

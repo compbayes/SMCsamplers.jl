@@ -392,7 +392,9 @@ function laplace_approximation(logposterior, initial_guess, cov_scale=1.0, max_i
     optres = optimize(objective, initial_guess, NewtonTrustRegion(),
         Optim.Options(f_abstol=1e-6, iterations=max_iter))
     θ_mode = Optim.minimizer(optres)
-    if !Optim.converged(optres)
+    # Optim may also stop before the limit because the step no longer changes x (at the
+    # mode, with converged() false), so check the limit, not only converged()
+    if Optim.iteration_limit_reached(optres) && !Optim.converged(optres)
         @warn "Laplace approximation: the mode search did not converge in $max_iter " *
               "iterations; the approximation is centered at the last iterate"
     end
