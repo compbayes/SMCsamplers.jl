@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.4.0] - unreleased
+### Fixed
+- `PGASsimulate!` gave a slightly wrong conditional distribution: in time steps without
+  resampling (ESS above N/2) it still drew a new ancestor for the reference particle, but
+  kept the reference particle's own weight. Ancestor sampling is now done only in the
+  resampling steps; without resampling every particle, the reference included, keeps its
+  own ancestor and weight (as in AdvancedPS.jl). On a local level model with 10 particles,
+  the smoothing means were off by up to 13 standard errors before the fix.
+### Added
+- Tests of `PGASsimulate!` against the exact smoothing distribution of a local level model
+  (Kalman filter and RTS smoother)
+
 ## [1.3.4] - 2026-12-05
 ### Changed
 - The Laplace filter (`laplace_kalmanfilter_update`, `FFBS_laplace!`) no longer prints

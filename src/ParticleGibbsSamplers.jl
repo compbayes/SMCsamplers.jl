@@ -9,7 +9,7 @@ Single update step of the PGAS algorithm with `N` particles in X (N×p×T) to si
 - `observation` is the observation density p(yₜ | xₜ)
 param is a struct with all the parameters in the model needed to evaluate the prior, transition and observation densities.
 
-`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function which defaults to systematic resampling.
+`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function which defaults to systematic resampling. Resampling is done when the effective sample size is at most N/2, and ancestor sampling of the reference particle only in the resampling steps.
 
 Xref is a T×p matrix with conditioning particle path - if nothing, unconditional PF is run.
 If sample_t0 is true, then sample also a t=0.
@@ -66,8 +66,9 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                     ind .= 1:N # no resampling
                 end
                 
-                # Ancestor sampling
-                if conditioning
+                # Ancestor sampling, only in resampling steps. Without resampling every particle
+                # keeps its own ancestor and weight, the reference particle N included.
+                if conditioning && resample
                     for n = 1:N 
                         x = @view X[n,:,t-1]
                         xref = @view Xref[t,:]
