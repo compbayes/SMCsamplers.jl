@@ -153,7 +153,7 @@ nFailurePGAS = Ref(0)
 for i in 1:nIter
     # Step 1: Draw the trajectories of (β₀ₜ, β₁ₜ) jointly
     global βdraw = PGASsimulate!(X, y, nState, nParticles, θ, prior(θ), transition,
-        observation, initproposal, systematic, βdraw; nFailure = nFailurePGAS)
+        observation, initproposal, multinomial, βdraw; nFailure = nFailurePGAS)
     PGASdraws[:,:,i] = βdraw
     # Steps 2-3: Draw σ₀² and σ₁² in separate updating steps
     θ.σ²[1] = update_σ²(βdraw[:,1], ν₀, s₀²)

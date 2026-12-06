@@ -1,5 +1,37 @@
 # Changelog
 
+## [1.4.0] - unreleased
+### Fixed
+- `PGASsimulate!` gave a slightly wrong conditional distribution: in time steps without
+  resampling (ESS above N/2) it still drew a new ancestor for the reference particle, but
+  kept the reference particle's own weight. Ancestor sampling is now done only in the
+  resampling steps; without resampling every particle, the reference included, keeps its
+  own ancestor and weight (as in AdvancedPS.jl). On a local level model with 10 particles,
+  the smoothing means were off by up to 13 standard errors before the fix.
+### Changed
+- With a reference path, `PGASsimulate!` resamples only the N−1 free particles, from the
+  weights of all N particles, and the reference particle's ancestor comes from ancestor
+  sampling (as in AdvancedPS.jl). Before, N indices were resampled and the last one was
+  overwritten, which for systematic resampling dropped the top stratum. (This alone does
+  not make systematic resampling exact; see below.)
+- `PGASsimulate!` and `PGASsampler` take a keyword `ess_threshold` (a fraction of N):
+  resampling, and with it ancestor sampling, is done when the ESS is at most
+  `ess_threshold`⋅N. **The default is now 1.0, resampling at every step** (before: a fixed
+  0.5), as AdvancedPS.jl's PGAS does. With 0.5 the reference path changes its ancestry only
+  in the resampling steps, which can make the chain mix much more slowly.
+- `PGASsampler` uses `multinomial` resampling by default (before: `systematic`).
+  Systematic resampling is not exact in the conditional particle filter (Chopin and Singh,
+  2015, *Bernoulli* 21(3)); with resampling at every step it gave a clear bias in the local
+  level test (|z| ≈ 9 with 10 particles). It remains available. The Poisson example now
+  uses `multinomial`.
+- **Breaking for custom resamplers:** the resampler is now called as `resampler(w, n)` and
+  must return `n` ancestor indices. `systematic(w, n = length(w))` and
+  `multinomial(w, n = length(w))` take the number of draws.
+### Added
+- Docstrings for `systematic` and `multinomial`, and tests of both
+- Tests of `PGASsimulate!` against the exact smoothing distribution of a local level model
+  (Kalman filter and RTS smoother)
+
 ## [1.3.4] - 2026-12-05
 ### Changed
 - The Laplace filter (`laplace_kalmanfilter_update`, `FFBS_laplace!`) no longer prints
