@@ -12,7 +12,18 @@
 - With a reference path, `PGASsimulate!` resamples only the N−1 free particles, from the
   weights of all N particles, and the reference particle's ancestor comes from ancestor
   sampling (as in AdvancedPS.jl). Before, N indices were resampled and the last one was
-  overwritten, which for systematic resampling dropped the top stratum.
+  overwritten, which for systematic resampling dropped the top stratum. (This alone does
+  not make systematic resampling exact; see below.)
+- `PGASsimulate!` and `PGASsampler` take a keyword `ess_threshold` (a fraction of N):
+  resampling, and with it ancestor sampling, is done when the ESS is at most
+  `ess_threshold`⋅N. **The default is now 1.0, resampling at every step** (before: a fixed
+  0.5), as AdvancedPS.jl's PGAS does. With 0.5 the reference path changes its ancestry only
+  in the resampling steps, which can make the chain mix much more slowly.
+- `PGASsampler` uses `multinomial` resampling by default (before: `systematic`).
+  Systematic resampling is not exact in the conditional particle filter (Chopin and Singh,
+  2015, *Bernoulli* 21(3)); with resampling at every step it gave a clear bias in the local
+  level test (|z| ≈ 9 with 10 particles). It remains available. The Poisson example now
+  uses `multinomial`.
 - **Breaking for custom resamplers:** the resampler is now called as `resampler(w, n)` and
   must return `n` ancestor indices. `systematic(w, n = length(w))` and
   `multinomial(w, n = length(w))` take the number of draws.

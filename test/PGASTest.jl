@@ -62,21 +62,47 @@ end
         @test !isempty(requested) && all(==(N - 1), requested)   # reference: N − 1
     end
 
+    @testset "ess_threshold: resampling at every step by default, less often with 0.5" begin
+        N = 10
+        X = zeros(N, 1, T + 1)
+        calls = Ref(0)
+        counting(w, n) = (calls[] += 1; multinomial(w, n))
+        Xref = Matrix(PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation,
+                                    prior, counting))
+        calls[] = 0
+        PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation, prior, counting,
+                      Xref)
+        @test calls[] == T                       # every step t = 1, …, T
+        total = 0
+        for _ in 1:20
+            calls[] = 0
+            PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation, prior,
+                          counting, Xref; ess_threshold = 0.5)
+            total += calls[]
+        end
+        @test total < 20T
+    end
+
     # PGAS with few particles must target the smoothing distribution exactly. The mean and
     # second moment of every xₜ are compared with the closed form, with standard errors from
-    # the spread of independent chains (valid however slowly a chain mixes).
-    @testset "PGAS draws from the smoothing distribution: $name" for (name, resampler) in
-            (("systematic", systematic), ("multinomial", multinomial))
+    # the spread of independent chains (valid however slowly a chain mixes). Before 1.4.0,
+    # ancestor sampling in steps without resampling failed this with |z| ≈ 20. Systematic
+    # resampling is not tested: it is not exact in the conditional particle filter (|z| ≈ 9
+    # here when resampling at every step).
+    @testset "PGAS draws from the smoothing distribution: ess_threshold = $threshold" for
+            threshold in (1.0, 0.5)
+        resampler = multinomial
         N, nchains, ndraws, nburn = 10, 40, 2000, 100
         chainmeans = zeros(T + 1, 2, nchains)        # E(xₜ) and E(xₜ²) per chain
         for c in 1:nchains
             X = zeros(N, 1, T + 1)
             x = Matrix(PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation,
-                                     prior, resampler))
+                                     prior, resampler; ess_threshold = threshold))
             s1, s2 = zeros(T + 1), zeros(T + 1)
             for k in 1:(nburn + ndraws)
                 x = Matrix(PGASsimulate!(X, y, 1, N, nothing, prior, transition,
-                                         observation, prior, resampler, x))
+                                         observation, prior, resampler, x;
+                                         ess_threshold = threshold))
                 if k > nburn
                     s1 .+= x[:, 1]
                     s2 .+= x[:, 1] .^ 2

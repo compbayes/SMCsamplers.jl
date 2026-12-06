@@ -19,6 +19,9 @@ end
 draw u ~ U(0, 1/n) and the `n` evenly spaced points u, u + 1/n, …, u + (n − 1)/n, each
 selecting the index whose interval of the cumulative weights contains it. The number of
 copies of index j differs from n⋅wⱼ by less than one. The indices are returned sorted.
+
+Not exact in the conditional particle filter of PGAS (Chopin and Singh, 2015); use
+`multinomial` there.
 """
 function systematic(w, n = length(w))
     u = rand() / n

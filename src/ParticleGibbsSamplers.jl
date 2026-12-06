@@ -9,13 +9,14 @@ Single update step of the PGAS algorithm with `N` particles in X (N×p×T) to si
 - `observation` is the observation density p(yₜ | xₜ)
 param is a struct with all the parameters in the model needed to evaluate the prior, transition and observation densities.
 
-`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function, `resampler(w, n)` returning `n` ancestor indices drawn from the normalized weights `w` (`systematic` or `multinomial`). Resampling is done when the effective sample size is at most N/2. With a reference path `Xref`, the N−1 free particles are resampled from the weights of all N particles, and the ancestor of the reference particle is drawn by ancestor sampling (only in the resampling steps).
+`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function, `resampler(w, n)` returning `n` ancestor indices drawn from the normalized weights `w`. Use `multinomial`, which is exact in this conditional particle filter; `systematic` is not (Chopin and Singh, 2015, Bernoulli 21(3)): resampling the free particles systematically gives a small bias, clearly visible with few particles when resampling at every step. Resampling (and ancestor sampling) is done when the effective sample size is at most `ess_threshold`⋅N; the default `ess_threshold = 1.0` resamples at every step, as AdvancedPS.jl's PGAS does. A smaller threshold resamples less often, but the reference path then changes its ancestor only in the resampling steps, which can make the chain mix much more slowly. With a reference path `Xref`, the N−1 free particles are resampled from the weights of all N particles, and the ancestor of the reference particle is drawn by ancestor sampling (only in the resampling steps).
 
 Xref is a T×p matrix with conditioning particle path - if nothing, unconditional PF is run.
 If sample_t0 is true, then sample also a t=0.
 """ 
 function PGASsimulate!(X, y, p, N, param, prior, transition, observation,  
-    initproposal, resampler, Xref = nothing; sample_t0 = true, nFailure = Ref(0)) 
+    initproposal, resampler, Xref = nothing; sample_t0 = true, nFailure = Ref(0),
+    ess_threshold = 1.0)
 
     conditioning = !isnothing(Xref)
     T = length(y)
@@ -26,7 +27,7 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
     w = zeros(N, T)         # Weights
     γ = zeros(N)
     logweights = zeros(N)
-    ESSthreshold = 0.5*N
+    ESSthreshold = ess_threshold * N
     ResampleCount = 0
     try 
         for t  = 1:T
@@ -138,7 +139,7 @@ end
 
 """ 
     PGASsampler(y, param, nDraws, N, prior, transition, observation, 
-        initproposal = prior, resampler = systematic)
+        initproposal = prior, resampler = multinomial)
 
 Uses the PGAS algorithm with `N` particles to simulate `nDraws` from the joint smoothing posterior of the state xₜ in the state space model determined by the three functions (that all return distributions):
 - `prior` is the prior for the initial state p(x₁) 
@@ -147,10 +148,10 @@ Uses the PGAS algorithm with `N` particles to simulate `nDraws` from the joint s
 
 param is a struct with all the parameters and data (e.g. covariates) in the model needed to evaluate the prior, transition and observation densities.
 
-`initproposal` is the proposal distribution for x₁ and `resampler` is the resampling function `resampler(w, n)`, which defaults to systematic resampling (see `PGASsimulate!`). If sample_t0 is true, then sample also a t=0.
+`initproposal` is the proposal distribution for x₁ and `resampler` is the resampling function `resampler(w, n)`, which defaults to `multinomial` (see `PGASsimulate!`). If sample_t0 is true, then sample also a t=0. `ess_threshold` is passed on to `PGASsimulate!`.
 """ 
 function PGASsampler(y, param, nDraws, N, prior, transition, observation, 
-    initproposal = prior, resampler = systematic; sample_t0 = true)
+    initproposal = prior, resampler = multinomial; sample_t0 = true, ess_threshold = 1.0)
 
     initproposal = initproposal(param)
     prior = prior(param)
@@ -162,7 +163,8 @@ function PGASsampler(y, param, nDraws, N, prior, transition, observation,
 
     # Initialize the state by running a PF
     Xdraw = PGASsimulate!(X, y, p, N, param, prior, transition, observation, 
-        initproposal, resampler; sample_t0 = sample_t0, nFailure = nFailure)
+        initproposal, resampler; sample_t0 = sample_t0, nFailure = nFailure,
+        ess_threshold = ess_threshold)
         
     Xdraws[:,:,1] = Xdraw
 
@@ -170,7 +172,8 @@ function PGASsampler(y, param, nDraws, N, prior, transition, observation,
     for k = 2:nDraws 
         # Sample the states using PGAS
         Xdraw = PGASsimulate!(X, y, p, N, param, prior, transition, observation, 
-            initproposal, resampler, Xdraw; sample_t0 = sample_t0, nFailure = nFailure)    
+            initproposal, resampler, Xdraw; sample_t0 = sample_t0, nFailure = nFailure,
+            ess_threshold = ess_threshold)
         Xdraws[:,:,k] = Xdraw      
     end
 
