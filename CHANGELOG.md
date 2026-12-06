@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.0] - unreleased
+## [1.4.0] - 2026-12-06
 ### Fixed
 - `PGASsimulate!` gave a slightly wrong conditional distribution: in time steps without
   resampling (ESS above N/2) it still drew a new ancestor for the reference particle, but
