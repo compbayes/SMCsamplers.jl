@@ -1,13 +1,14 @@
 # Changelog
 
-## [1.4.0] - unreleased
+## [1.4.0] - 2026-12-06
 ### Fixed
 - `PGASsimulate!` gave a slightly wrong conditional distribution: in time steps without
   resampling (ESS above N/2) it still drew a new ancestor for the reference particle, but
   kept the reference particle's own weight. Ancestor sampling is now done only in the
   resampling steps; without resampling every particle, the reference included, keeps its
-  own ancestor and weight (as in AdvancedPS.jl). On a local level model with 10 particles,
-  the smoothing means were off by up to 13 standard errors before the fix.
+  own ancestor and weight (as in AdvancedPS.jl). The bias was small, too small to see when
+  comparing posterior plots, but clear in an exact test on a local level model. The bug
+  only acted in steps without resampling, so it had no effect when every step resampled.
 ### Changed
 - With a reference path, `PGASsimulate!` resamples only the N−1 free particles, from the
   weights of all N particles, and the reference particle's ancestor comes from ancestor
