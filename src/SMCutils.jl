@@ -3,23 +3,35 @@ function ESS(w)
     return 1 / sum(w .^ 2)
 end
 
-function multinomial(w)
-    return rand(Categorical(w), length(w))
+"""
+    multinomial(w, n = length(w))
+
+`n` ancestor indices drawn independently from the normalized weights `w`.
+"""
+function multinomial(w, n = length(w))
+    return rand(Categorical(w), n)
 end
 
-function systematic(w)
-    m = length(w)
-    u = rand() / m
+"""
+    systematic(w, n = length(w))
+
+`n` ancestor indices by systematic resampling from the normalized weights `w`: one uniform
+draw u ~ U(0, 1/n) and the `n` evenly spaced points u, u + 1/n, …, u + (n − 1)/n, each
+selecting the index whose interval of the cumulative weights contains it. The number of
+copies of index j differs from n⋅wⱼ by less than one. The indices are returned sorted.
+"""
+function systematic(w, n = length(w))
+    u = rand() / n
     w_cum = cumsum(w)
     w_cum[end] = 1.0
     j = 1
-    ind = zeros(Int, m)
-    for i in 1:m
+    ind = zeros(Int, n)
+    for i in 1:n
         while u > w_cum[j]
             j += 1
         end
         ind[i] = j
-        u += 1 / m
+        u += 1 / n
     end
     return ind
 end

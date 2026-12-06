@@ -8,7 +8,16 @@
   resampling steps; without resampling every particle, the reference included, keeps its
   own ancestor and weight (as in AdvancedPS.jl). On a local level model with 10 particles,
   the smoothing means were off by up to 13 standard errors before the fix.
+### Changed
+- With a reference path, `PGASsimulate!` resamples only the N−1 free particles, from the
+  weights of all N particles, and the reference particle's ancestor comes from ancestor
+  sampling (as in AdvancedPS.jl). Before, N indices were resampled and the last one was
+  overwritten, which for systematic resampling dropped the top stratum.
+- **Breaking for custom resamplers:** the resampler is now called as `resampler(w, n)` and
+  must return `n` ancestor indices. `systematic(w, n = length(w))` and
+  `multinomial(w, n = length(w))` take the number of draws.
 ### Added
+- Docstrings for `systematic` and `multinomial`, and tests of both
 - Tests of `PGASsimulate!` against the exact smoothing distribution of a local level model
   (Kalman filter and RTS smoother)
 

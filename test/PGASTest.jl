@@ -1,5 +1,26 @@
 using Distributions, LinearAlgebra, Random, Statistics
 
+@testset "Resamplers" begin
+    Random.seed!(1)
+    w = normalize(rand(7) .^ 3, 1)
+    for n in (7, 6, 20)
+        ind = systematic(w, n)
+        @test length(ind) == n && issorted(ind) && all(1 .≤ ind .≤ length(w))
+        # The number of copies of index j is within one of n⋅wⱼ
+        copies = [count(==(j), ind) for j in eachindex(w)]
+        @test all(abs.(copies .- n .* w) .< 1)
+    end
+    @test length(systematic(w)) == length(w)
+    @test length(multinomial(w)) == length(w)
+
+    # multinomial: the frequencies of the indices are the weights (4 standard errors)
+    n = 100_000
+    ind = multinomial(w, n)
+    @test length(ind) == n
+    freq = [count(==(j), ind) / n for j in eachindex(w)]
+    @test all(abs.(freq .- w) .≤ 4 .* sqrt.(w .* (1 .- w) ./ n))
+end
+
 @testset "PGAS" begin
     # Local level model: x₀ ~ N(m₀, P₀), xₜ = xₜ₋₁ + vₜ, vₜ ~ N(0, q), yₜ ~ N(xₜ, r). The
     # smoothing distributions p(xₜ | y₁:T) are normal with means and variances from the Kalman
@@ -25,6 +46,20 @@ using Distributions, LinearAlgebra, Random, Statistics
         G = P[t] / Ppred[t + 1]
         msmooth[t] = m[t] + G * (msmooth[t + 1] - mpred[t + 1])
         Psmooth[t] = P[t] + G^2 * (Psmooth[t + 1] - Ppred[t + 1])
+    end
+
+    @testset "With a reference path, only the N − 1 free particles are resampled" begin
+        N = 10
+        X = zeros(N, 1, T + 1)
+        requested = Int[]
+        spy(w, n) = (push!(requested, n); systematic(w, n))
+        Xref = PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation, prior,
+                             spy)
+        @test !isempty(requested) && all(==(N), requested)       # no reference: N
+        empty!(requested)
+        PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation, prior, spy,
+                      Matrix(Xref))
+        @test !isempty(requested) && all(==(N - 1), requested)   # reference: N − 1
     end
 
     # PGAS with few particles must target the smoothing distribution exactly. The mean and

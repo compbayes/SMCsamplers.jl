@@ -9,7 +9,7 @@ Single update step of the PGAS algorithm with `N` particles in X (N×p×T) to si
 - `observation` is the observation density p(yₜ | xₜ)
 param is a struct with all the parameters in the model needed to evaluate the prior, transition and observation densities.
 
-`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function which defaults to systematic resampling. Resampling is done when the effective sample size is at most N/2, and ancestor sampling of the reference particle only in the resampling steps.
+`initproposal` is the proposal distribution for x₀ and `resampler` is the resampling function, `resampler(w, n)` returning `n` ancestor indices drawn from the normalized weights `w` (`systematic` or `multinomial`). Resampling is done when the effective sample size is at most N/2. With a reference path `Xref`, the N−1 free particles are resampled from the weights of all N particles, and the ancestor of the reference particle is drawn by ancestor sampling (only in the resampling steps).
 
 Xref is a T×p matrix with conditioning particle path - if nothing, unconditional PF is run.
 If sample_t0 is true, then sample also a t=0.
@@ -61,7 +61,13 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                 resample = (ESS(w[:,t-1]) <= ESSthreshold)
                 if resample
                     ResampleCount += 1
-                    ind .= resampler(w[:,t-1])
+                    # With a reference path, only the N−1 free particles are resampled, from
+                    # the weights of all N particles; the ancestor of the reference particle N
+                    # is drawn by ancestor sampling below. (Resampling N indices and
+                    # overwriting the last one would, for systematic resampling, drop the top
+                    # stratum, where the reference particle sits.)
+                    nfree = conditioning ? N - 1 : N
+                    ind[1:nfree] .= resampler(w[:,t-1], nfree)
                 else
                     ind .= 1:N # no resampling
                 end
@@ -141,7 +147,7 @@ Uses the PGAS algorithm with `N` particles to simulate `nDraws` from the joint s
 
 param is a struct with all the parameters and data (e.g. covariates) in the model needed to evaluate the prior, transition and observation densities.
 
-`initproposal` is the proposal distribution for x₁ and `resampler` is the resampling function which defaults to systematic resampling. If sample_t0 is true, then sample also a t=0.
+`initproposal` is the proposal distribution for x₁ and `resampler` is the resampling function `resampler(w, n)`, which defaults to systematic resampling (see `PGASsimulate!`). If sample_t0 is true, then sample also a t=0.
 """ 
 function PGASsampler(y, param, nDraws, N, prior, transition, observation, 
     initproposal = prior, resampler = systematic; sample_t0 = true)
