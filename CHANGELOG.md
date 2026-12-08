@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.6.0] - unreleased
+## [1.6.0] - 2026-12-09
 ### Changed
 - `FFBS_SLR!` and `kalmanfilter_update_IPLF` take one function `condMoments(param, x, t)`
   returning the conditional mean and covariance of yₜ as a tuple (mean, cov), in place of
