@@ -6,3 +6,4 @@ include("LaplaceFisherTest.jl")
 include("PGASTest.jl")
 include("IPLFBoundsTest.jl")
 
+include("IPLFMomentsTest.jl")

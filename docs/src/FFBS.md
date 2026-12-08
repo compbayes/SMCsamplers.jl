@@ -52,14 +52,16 @@ T, nunits, n = 100, 5, 2
 z = randn(T, nunits)
 β = [[t ≤ 50 ? 0.0 : 4.0, 0.5] for t in 1:T]
 Y = [rand.(Poisson.(exp.(β[t][1] .+ β[t][2] * z[t, :]))) * 1.0 for t in 1:T]
-condmean(param, x, t) = exp.(x[1] .+ x[2] * z[t, :])
-condcov(param, x, t) = Diagonal(exp.(x[1] .+ x[2] * z[t, :]))
+function condmoments(param, x, t)   # the mean and covariance of yₜ given xₜ = x
+    λ = exp.(x[1] .+ x[2] * z[t, :])
+    return λ, Diagonal(λ)
+end
 A = Matrix(1.0I, n, n)
 Σₙ = 0.25 * Matrix(1.0I, n, n)
 μ₀, Σ₀ = zeros(n), Matrix(1.0I, n, n)
 Draws = zeros(T + 1, n)
 nfailure = Ref(0)
-FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmean, condcov, nothing, Σₙ, μ₀, Σ₀, 10;
+FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmoments, nothing, Σₙ, μ₀, Σ₀, 10;
     nFailure = nfailure)
 nfailure[]   # 1: the unbounded IPLF fails at t = 51
 ```
@@ -72,7 +74,7 @@ standard deviations (in Mahalanobis distance) per iteration:
 c = 1.0
 spread_sd(param, Ω, t) = Ω * min(1, c^2 / maximum(diag(Ω)))
 step_sd(param, d, Ω̄, t) = d * min(1, c / sqrt(dot(d, Ω̄ \ d)))
-FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmean, condcov, nothing, Σₙ, μ₀, Σ₀, 10;
+FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmoments, nothing, Σₙ, μ₀, Σ₀, 10;
     nFailure = nfailure, slrcov = spread_sd, boundstep = step_sd)
 ```
 
@@ -90,7 +92,7 @@ with a log link, a change of 1 in η multiplies the mean by e.
 W(t) = [ones(nunits) z[t, :]]          # row i is wₜᵢ
 spread_eta(param, Ω, t) = Ω * min(1, 1 / maximum(diag(W(t) * Ω * W(t)')))
 step_eta(param, d, Ω̄, t) = d * min(1, 1 / maximum(abs, W(t) * d))
-FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmean, condcov, nothing, Σₙ, μ₀, Σ₀, 10;
+FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, condmoments, nothing, Σₙ, μ₀, Σ₀, 10;
     nFailure = nfailure, slrcov = spread_eta, boundstep = step_eta)
 ```
 
