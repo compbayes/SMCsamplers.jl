@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.5.0] - unreleased
+## [1.5.0] - 2026-12-08
 ### Added
 - `kalmanfilter_update_IPLF` and both `FFBS_SLR!` methods take two optional functions that
   bound the IPLF iterations (default `nothing`, the unbounded IPLF as before):
