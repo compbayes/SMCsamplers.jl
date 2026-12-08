@@ -19,13 +19,12 @@ using Distributions, LinearAlgebra, Random
     H = randn(2, n)
     R = [0.5 0.1; 0.1 0.4]
     y = randn(2)
-    linmean(p, x, t) = H * x
-    lincov(p, x, t) = R
+    linmoments(p, x, t) = (H * x, R)
     Ω̄ = A * Ω * A' + Σₙ
     S = H * Ω̄ * H' + R
     K = Ω̄ * H' / S
     for bounds in ((;), (slrcov = keepcov, boundstep = keepstep))
-        μ_f, Ω_f = kalmanfilter_update_IPLF(μ, Ω, 0.0, y, A, 0.0, linmean, lincov, nothing,
+        μ_f, Ω_f = kalmanfilter_update_IPLF(μ, Ω, 0.0, y, A, 0.0, linmoments, nothing,
             Σₙ, 1, 10, γ, ωₘ, ωₛ; bounds...)
         @test μ_f ≈ A * μ + K * (y - H * A * μ) atol = 1e-10
         @test Ω_f ≈ Ω̄ - K * S * K' atol = 1e-10
@@ -36,11 +35,10 @@ using Distributions, LinearAlgebra, Random
     γ, ωₘ, ωₛ = sigmaweights(n)
     A = Matrix(1.0I, n, n)
     X = [ones(5) range(-1, 1, 5)]
-    poismean(p, x, t) = exp.(X * x)
-    poiscov(p, x, t) = Matrix(Diagonal(exp.(X * x)))
+    poismoments(p, x, t) = (exp.(X * x), Matrix(Diagonal(exp.(X * x))))
     Σₙ = 1e-14 * Matrix(1.0I, n, n)          # tiny innovation variance, as in a DSP model
     plainupdate(Ω, y, maxIter; bounds...) = kalmanfilter_update_IPLF(zeros(n), Ω, 0.0, y, A,
-        0.0, poismean, poiscov, nothing, Σₙ, 1, maxIter, γ, ωₘ, ωₛ; bounds...)
+        0.0, poismoments, nothing, Σₙ, 1, maxIter, γ, ωₘ, ωₛ; bounds...)
 
     # Bounds that change nothing give exactly the unbounded update
     Ω = Matrix(1.0I, n, n)
@@ -102,8 +100,8 @@ using Distributions, LinearAlgebra, Random
     z = randn(T)
     β = [fill(0.5, T ÷ 2); fill(2.5, T - T ÷ 2)]
     Y = [rand.(Poisson.(exp.(β[t] .+ 0.3 * z[t] .+ [0.0, 0.0]))) * 1.0 for t in 1:T]
-    seriesmean(p, x, t) = fill(exp(x[1] + x[2] * z[t]), 2)
-    seriescov(p, x, t) = exp(x[1] + x[2] * z[t]) * Matrix(1.0I, 2, 2)
+    seriesmoments(p, x, t) = (fill(exp(x[1] + x[2] * z[t]), 2),
+                              exp(x[1] + x[2] * z[t]) * Matrix(1.0I, 2, 2))
     ncalls = Ref(0)
     countstep(p, d, Ω̄, t) = (ncalls[] += 1; d * min(1, 1 / abs(d[1] + d[2] * z[t])))
     scalemat(p, x, t) = Matrix(1.0I, n, n)
@@ -111,7 +109,7 @@ using Distributions, LinearAlgebra, Random
         Draws = zeros(T + 1, n)
         nfailure = Ref(0)
         ncalls[] = 0
-        μ_filter, Σ_filter = FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, seriesmean, seriescov,
+        μ_filter, Σ_filter = FFBS_SLR!(Draws, zeros(T), Y, A, 0.0, seriesmoments,
             nothing, 0.05 * Matrix(1.0I, n, n), zeros(n), 4.0 * Matrix(1.0I, n, n), 10,
             scaling...; boundstep = countstep, filter_output = true, nFailure = nfailure)
         @test nfailure[] == 0
@@ -128,8 +126,7 @@ using Distributions, LinearAlgebra, Random
     jump = 4.0
     β = [[t ≤ 50 ? 0.0 : jump, 0.5] for t in 1:T]
     Y = [rand.(Poisson.(exp.(β[t][1] .+ β[t][2] * z[t, :]))) * 1.0 for t in 1:T]
-    jumpmean(p, x, t) = exp.(x[1] .+ x[2] * z[t, :])
-    jumpcov(p, x, t) = Diagonal(exp.(x[1] .+ x[2] * z[t, :]))
+    jumpmoments(p, x, t) = (exp.(x[1] .+ x[2] * z[t, :]), Diagonal(exp.(x[1] .+ x[2] * z[t, :])))
     c = 1.0
     spread_sd(p, Ω, t) = Ω * min(1, c^2 / maximum(diag(Ω)))
     step_sd(p, d, Ω̄, t) = d * min(1, c / sqrt(dot(d, Ω̄ \ d)))
@@ -139,7 +136,7 @@ using Distributions, LinearAlgebra, Random
     for (bounds, nfail) in (((;), 1), ((slrcov = spread_sd, boundstep = step_sd), 0),
                             ((slrcov = spread_eta, boundstep = step_eta), 0))
         nfailure = Ref(0)
-        out = FFBS_SLR!(zeros(T + 1, n), zeros(T), Y, A, 0.0, jumpmean, jumpcov, nothing,
+        out = FFBS_SLR!(zeros(T + 1, n), zeros(T), Y, A, 0.0, jumpmoments, nothing,
             0.25 * Matrix(1.0I, n, n), zeros(n), Matrix(1.0I, n, n), 10;
             filter_output = true, nFailure = nfailure, bounds...)
         @test nfailure[] == nfail

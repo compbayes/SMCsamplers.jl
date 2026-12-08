@@ -353,10 +353,10 @@ function FFBS_unscented!(Draws, U, Y, A, B, C, Cargs, Σₑ, Σₙ, μ₀, Σ₀
 end
 
 """ 
-    FFBS_SLR!(Draws, U, Y, A, B, condMean, condCov, param, Σₙ, μ₀, Σ₀, maxIter;
+    FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter;
         α = 1, β = 0, κ = 0, filter_output = false, sample_t0 = true, nFailure = Ref(0),
         slrcov = nothing, boundstep = nothing)
-    FFBS_SLR!(Draws, U, Y, A, B, condMean, condCov, param, Σₙ, μ₀, Σ₀, maxIter,
+    FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter,
         ScaleMat, Svec; kwargs...)
 
 Forward filtering with the iterated posterior linearization filter (IPLF), which linearizes
@@ -368,8 +368,12 @@ yₜ ~ p(yₜ | xₜ)                     Measurement model
 
 xₜ = Axₜ₋₁+ Buₜ + ηₜ,    ηₜ ~ N(0,Σₙ)         State equation
 
-The measurement model enters only through its conditional moments
-`condMean(param, x, t)` = E(yₜ | xₜ = x) and `condCov(param, x, t)` = Cov(yₜ | xₜ = x).
+The measurement model enters only through its conditional moments:
+`condMoments(param, x, t)` returns the tuple (E(yₜ | xₜ = x), Cov(yₜ | xₜ = x)). For
+example, for Poisson counts with log mean X x:
+`condMoments(param, x, t) = (exp.(X * x), Diagonal(exp.(X * x)))`.
+The older form with two functions, `condMean, condCov` in place of `condMoments`, is
+deprecated and will be removed in version 2.0.
 The IPLF runs at most `maxIter` iterations per time step.
 α, β and κ are the parameters of the unscented transform.
 `slrcov(param, Ω, t)` and `boundstep(param, d, Ω̄, t)` bound the spread of the sigma points
@@ -398,7 +402,7 @@ n×n scaling matrix S = ScaleMat(param, μ, t) is evaluated at the current filte
 stored in `Svec[:, :, t]`, and the state noise covariance is replaced by S * Σₙ * S.
 
 """
-function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, param, Σₙ,
+function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
     μ₀, Σ₀, maxIter; α=1, β=0, κ=0, filter_output=false,
     sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing)
     T = length(Y)   # Number of time steps
@@ -428,7 +432,7 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, par
         Σₙt = staticΣₙ ? Σₙ : Σₙ[t]
         u = (q == 1) ? U[t] : U[t, :]
         filter_result = try
-            kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMean, condCov,
+            kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMoments,
                 param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep)
         catch
             nFailure[] += 1
@@ -452,7 +456,7 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, par
 end
 
 
-function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, param, Σₙ,
+function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
     μ₀, Σ₀, maxIter, ScaleMat, Svec; α=1, β=0, κ=0, filter_output=false,
     sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing)
     T = length(Y)   # Number of time steps
@@ -486,7 +490,7 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, par
             Σₙt = staticΣₙ ? Hermitian(S * Σₙ * S) : Hermitian(S * Σₙ[t] * S) + eps() * I
             u = (q == 1) ? U[t] : U[t, :]
 
-            kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMean, condCov,
+            kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMoments,
                 param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep)
         catch
             nFailure[] += 1
@@ -508,6 +512,25 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, par
     end
     return nothing
 
+end
+
+# Deprecated: separate functions for the conditional mean and covariance
+const SLR_DEPRECATION = "FFBS_SLR! with `condMean, condCov` is deprecated; pass one " *
+    "function `condMoments(param, x, t)` returning (mean, cov)"
+
+function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, param, Σₙ,
+    μ₀, Σ₀, maxIter; kwargs...)
+    Base.depwarn(SLR_DEPRECATION, :FFBS_SLR!)
+    condMoments(param, x, t) = (condMean(param, x, t), condCov(param, x, t))
+    return FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter; kwargs...)
+end
+
+function FFBS_SLR!(Draws, U, Y, A, B, condMean::Function, condCov::Function, param, Σₙ,
+    μ₀, Σ₀, maxIter, ScaleMat, Svec; kwargs...)
+    Base.depwarn(SLR_DEPRECATION, :FFBS_SLR!)
+    condMoments(param, x, t) = (condMean(param, x, t), condCov(param, x, t))
+    return FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter,
+        ScaleMat, Svec; kwargs...)
 end
 
 """ 

@@ -231,7 +231,7 @@ end
 
 
 """ 
-    kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, Σₙ, t,
+    kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ, t,
         maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
 
 A single iterated posterior linearization filter (IPLF) update at time t of the state
@@ -245,8 +245,11 @@ where
 xₜ is the n-dim state
 uₜ is the m-dim control
 yₜ is the k-dim observed data.
-`condMean(param, x, t)` is the conditional mean of yₜ given xₜ = x
-`condCov(param, x, t)` is the conditional covariance of yₜ given xₜ = x
+`condMoments(param, x, t)` returns the conditional mean and covariance of yₜ given xₜ = x,
+as a tuple (mean, cov). They are computed together since they often share work.
+
+The older form with two functions, `condMean, condCov` in place of `condMoments`, is
+deprecated and will be removed in version 2.0.
 
 The measurement model is linearized by statistical linear regression with respect to the
 current posterior approximation, using sigma points with spread γ and mean and covariance
@@ -268,7 +271,7 @@ Returns the filtered mean and covariance, and the predicted mean and covariance.
 
 Reference: Simo Sarkka and Lennart Svensson (2023). Bayesian Filtering and Smoothing. Second Edition. Cambridge University Press.
 """
-function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, Σₙ, t,
+function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ, t,
     maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
 
     ### Prior propagation
@@ -287,9 +290,10 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
         ## Generate sigma points centered at the current mean μ
         χ = [μ μ .+ (L̄ * γ) μ .- (L̄ * γ)] # n×(2n+1) matrix with sigma points; N(μ, P)
 
-        ## Propagate the sigma points through the conditional mean and covariance functions
-        μₖ = [condMean(param, χ[:, j], t) for j in 1:size(χ, 2)]
-        Pcond = [condCov(param, χ[:, j], t) for j in 1:size(χ, 2)]
+        ## Propagate the sigma points through the conditional moments
+        moments = [condMoments(param, χ[:, j], t) for j in 1:size(χ, 2)]
+        μₖ = first.(moments)      # conditional means
+        Pcond = last.(moments)    # conditional covariances
 
         ## Compute the required moments:
         μₖ⁺ = sum(μₖ .* ωₘ) ## marginal mean of yₜ
@@ -335,6 +339,17 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
 
     return μ, Ω, μ̄, Ω̄
 
+end
+
+# Deprecated: separate functions for the conditional mean and covariance
+function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, Σₙ, t,
+    maxIter, γ, ωₘ, ωₛ; kwargs...)
+    Base.depwarn("kalmanfilter_update_IPLF with `condMean, condCov` is deprecated; pass " *
+        "one function `condMoments(param, x, t)` returning (mean, cov)",
+        :kalmanfilter_update_IPLF)
+    condMoments(param, x, t) = (condMean(param, x, t), condCov(param, x, t))
+    return kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ, t,
+        maxIter, γ, ωₘ, ωₛ; kwargs...)
 end
 
 

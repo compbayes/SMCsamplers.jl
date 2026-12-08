@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.6.0] - unreleased
+### Changed
+- `FFBS_SLR!` and `kalmanfilter_update_IPLF` take one function `condMoments(param, x, t)`
+  returning the conditional mean and covariance of yₜ as a tuple (mean, cov), in place of
+  the two functions `condMean, condCov`. Each sigma point then needs one call, so work the
+  mean and covariance share (e.g. the per-unit moments of a regression model) is done
+  once.
+### Deprecated
+- The two-function form `condMean, condCov` still works, with a deprecation warning, and
+  will be removed in 2.0.
+
 ## [1.5.0] - 2026-12-08
 ### Added
 - `kalmanfilter_update_IPLF` and both `FFBS_SLR!` methods take two optional functions that
