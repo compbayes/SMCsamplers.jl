@@ -232,7 +232,7 @@ end
 
 """ 
     kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, Σₙ, t,
-        maxIter, γ, ωₘ, ωₛ)
+        maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
 
 A single iterated posterior linearization filter (IPLF) update at time t of the state
 space model:
@@ -253,12 +253,20 @@ current posterior approximation, using sigma points with spread γ and mean and 
 weights ωₘ and ωₛ. This is iterated at most `maxIter` times, stopping early when the
 KL divergence between successive approximations is below 1e-3.
 
+Two optional functions bound the iterations:
+- `slrcov(param, Ω, t)`: the sigma points and the linear regression use the covariance it
+  returns in place of the current posterior covariance Ω, e.g. Ω with a bounded spread.
+  The Kalman update itself is unchanged.
+- `boundstep(param, d, t)`: the step d from the current mean to the updated mean is replaced
+  by the step it returns, e.g. d shortened so that no linear predictor moves too far. The
+  updated covariance is unchanged.
+
 Returns the filtered mean and covariance, and the predicted mean and covariance.
 
 Reference: Simo Sarkka and Lennart Svensson (2023). Bayesian Filtering and Smoothing. Second Edition. Cambridge University Press.
 """
 function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, Σₙ, t,
-    maxIter, γ, ωₘ, ωₛ)
+    maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
 
     ### Prior propagation
     μ̄ = A * μ .+ B * u
@@ -270,10 +278,11 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
     ### Measurement update
     for i in 1:maxIter
 
-        L̄ = cholesky(Hermitian(Ω)).L
+        P = isnothing(slrcov) ? Ω : slrcov(param, Ω, t)   # covariance of the sigma points
+        L̄ = cholesky(Hermitian(P)).L
 
         ## Generate sigma points centered at the current mean μ
-        χ = [μ μ .+ (L̄ * γ) μ .- (L̄ * γ)] # n×(2n+1) matrix with sigma points; N(μ, Ω)
+        χ = [μ μ .+ (L̄ * γ) μ .- (L̄ * γ)] # n×(2n+1) matrix with sigma points; N(μ, P)
 
         ## Propagate the sigma points through the conditional mean and covariance functions
         μₖ = [condMean(param, χ[:, j], t) for j in 1:size(χ, 2)]
@@ -289,9 +298,9 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
         ## Linearization of measurement model using Equations (10.14).
         # yₜ ≈ Aₖ * xₜ + bₖ + eₖ, where eₖ ~ N(0, Ωₖ)
 
-        Aₖ =  Pₖˣʸ' / Ω
+        Aₖ =  Pₖˣʸ' / P
         bₖ = μₖ⁺ .- Aₖ * μ
-        Ωₖ = Pₖʸ .- Aₖ * Ω * Aₖ'
+        Ωₖ = Pₖʸ .- Aₖ * P * Aₖ'
 
         ## Perform the Kalman update using the linearized model
         μₖⁱ = Aₖ * μ̄ + bₖ
@@ -303,6 +312,9 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
         end
 
         μ_updated = μ̄ + Kₖ * (y .- μₖⁱ)
+        if !isnothing(boundstep)   # shorten the step from the current mean
+            μ_updated = μ .+ boundstep(param, μ_updated .- μ, t)
+        end
         Ω_updated = Ω̄ - Kₖ * Sₖ * Kₖ'
 
         distance = KLD(μ, Ω, μ_updated, Ω_updated)
