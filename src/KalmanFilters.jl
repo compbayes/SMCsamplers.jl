@@ -257,9 +257,12 @@ Two optional functions bound the iterations:
 - `slrcov(param, Ω, t)`: the sigma points and the linear regression use the covariance it
   returns in place of the current posterior covariance Ω, e.g. Ω with a bounded spread.
   The Kalman update itself is unchanged.
-- `boundstep(param, d, t)`: the step d from the current mean to the updated mean is replaced
-  by the step it returns, e.g. d shortened so that no linear predictor moves too far. The
+- `boundstep(param, d, Ω̄, t)`: the step d from the current mean to the updated mean is
+  replaced by the step it returns, e.g. d shortened so that no linear predictor moves too
+  far, or so that it is at most c standard deviations of the predicted covariance Ω̄. The
   updated covariance is unchanged.
+When and how to use them, with examples: the section "Bounding the IPLF iterations" in the
+FFBS page of the documentation.
 
 Returns the filtered mean and covariance, and the predicted mean and covariance.
 
@@ -313,7 +316,7 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMean, condCov, param, 
 
         μ_updated = μ̄ + Kₖ * (y .- μₖⁱ)
         if !isnothing(boundstep)   # shorten the step from the current mean
-            μ_updated = μ .+ boundstep(param, μ_updated .- μ, t)
+            μ_updated = μ .+ boundstep(param, μ_updated .- μ, Ω̄, t)
         end
         Ω_updated = Ω̄ - Kₖ * Sₖ * Kₖ'
 

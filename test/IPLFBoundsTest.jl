@@ -5,7 +5,7 @@ using Distributions, LinearAlgebra, Random
     # Unscented weights with α = 1, β = 0, κ = 0
     sigmaweights(n) = (sqrt(n), [0.0; fill(1 / (2n), 2n)], [0.0; fill(1 / (2n), 2n)])
     keepcov(p, P, t) = P
-    keepstep(p, d, t) = d
+    keepstep(p, d, Ω̄, t) = d
 
     # Linear Gaussian measurement: the SLR is exact, so the update is the Kalman update,
     # with or without bounds that change nothing
@@ -49,11 +49,17 @@ using Distributions, LinearAlgebra, Random
 
     # One iteration with a step bound: the mean moves the bounded part of the unbounded step
     # from the predicted mean, and the covariance is the unbounded one
-    halfstep(p, d, t) = d / 2
+    halfstep(p, d, Ω̄, t) = d / 2
     μ₁, Ω₁ = plainupdate(Ω, y, 1)
     μ_half, Ω_half = plainupdate(Ω, y, 1; boundstep = halfstep)
     @test μ_half ≈ μ₁ / 2                    # the predicted mean is zero
     @test Ω_half == Ω₁
+
+    # boundstep gets the predicted covariance Ω̄ = AΩA' + Σₙ, in every iteration
+    seen = Matrix{Float64}[]
+    recordstep(p, d, Ω̄, t) = (push!(seen, Ω̄); d)
+    plainupdate(Ω, y, 5; boundstep = recordstep)
+    @test !isempty(seen) && all(Ω̄ -> Ω̄ == A * Ω * A' + Σₙ, seen)
 
     # The bounds of the linear predictor η = X x used in TVDistributionalRegression:
     # its standard deviation over the sigma points and its change per step at most 1
@@ -61,7 +67,7 @@ using Distributions, LinearAlgebra, Random
         d = min(1, 1 / sqrt(maximum(diag(X * P * X'))))
         return d^2 * P
     end
-    step1(p, d, t) = d * min(1, 1 / maximum(abs, X * d))
+    step1(p, d, Ω̄, t) = d * min(1, 1 / maximum(abs, X * d))
 
     # Hard updates, a vague prior far from the data: the unbounded IPLF fails, the bounded
     # IPLF converges (it stops early, so more iterations give the same result)
@@ -99,7 +105,7 @@ using Distributions, LinearAlgebra, Random
     seriesmean(p, x, t) = fill(exp(x[1] + x[2] * z[t]), 2)
     seriescov(p, x, t) = exp(x[1] + x[2] * z[t]) * Matrix(1.0I, 2, 2)
     ncalls = Ref(0)
-    countstep(p, d, t) = (ncalls[] += 1; d * min(1, 1 / abs(d[1] + d[2] * z[t])))
+    countstep(p, d, Ω̄, t) = (ncalls[] += 1; d * min(1, 1 / abs(d[1] + d[2] * z[t])))
     scalemat(p, x, t) = Matrix(1.0I, n, n)
     for scaling in ((), (scalemat, zeros(n, n, T)))
         Draws = zeros(T + 1, n)
@@ -112,5 +118,34 @@ using Distributions, LinearAlgebra, Random
         @test ncalls[] ≥ T
         @test all(isfinite, Draws) && any(!iszero, Draws)
         @test μ_filter[T, 1] ≈ 2.5 atol = 4 * sqrt(Σ_filter[1, 1, T])
+    end
+
+    # The example in the documentation: a jump in a Poisson regression. The unbounded IPLF
+    # fails at the jump; the generic bound and the bound on the linear predictors do not
+    Random.seed!(1)
+    T, nunits = 100, 5
+    z = randn(T, nunits)
+    jump = 4.0
+    β = [[t ≤ 50 ? 0.0 : jump, 0.5] for t in 1:T]
+    Y = [rand.(Poisson.(exp.(β[t][1] .+ β[t][2] * z[t, :]))) * 1.0 for t in 1:T]
+    jumpmean(p, x, t) = exp.(x[1] .+ x[2] * z[t, :])
+    jumpcov(p, x, t) = Diagonal(exp.(x[1] .+ x[2] * z[t, :]))
+    c = 1.0
+    spread_sd(p, Ω, t) = Ω * min(1, c^2 / maximum(diag(Ω)))
+    step_sd(p, d, Ω̄, t) = d * min(1, c / sqrt(dot(d, Ω̄ \ d)))
+    W(t) = [ones(nunits) z[t, :]]
+    spread_eta(p, Ω, t) = Ω * min(1, 1 / maximum(diag(W(t) * Ω * W(t)')))
+    step_eta(p, d, Ω̄, t) = d * min(1, 1 / maximum(abs, W(t) * d))
+    for (bounds, nfail) in (((;), 1), ((slrcov = spread_sd, boundstep = step_sd), 0),
+                            ((slrcov = spread_eta, boundstep = step_eta), 0))
+        nfailure = Ref(0)
+        out = FFBS_SLR!(zeros(T + 1, n), zeros(T), Y, A, 0.0, jumpmean, jumpcov, nothing,
+            0.25 * Matrix(1.0I, n, n), zeros(n), Matrix(1.0I, n, n), 10;
+            filter_output = true, nFailure = nfailure, bounds...)
+        @test nfailure[] == nfail
+        if nfail == 0
+            μ_filter, Σ_filter = out
+            @test μ_filter[T, 1] ≈ jump atol = 4 * sqrt(Σ_filter[1, 1, T])
+        end
     end
 end

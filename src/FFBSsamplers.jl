@@ -372,8 +372,10 @@ The measurement model enters only through its conditional moments
 `condMean(param, x, t)` = E(yₜ | xₜ = x) and `condCov(param, x, t)` = Cov(yₜ | xₜ = x).
 The IPLF runs at most `maxIter` iterations per time step.
 α, β and κ are the parameters of the unscented transform.
-`slrcov` and `boundstep` bound the spread of the sigma points and the step between
-iterations, see [`kalmanfilter_update_IPLF`](@ref).
+`slrcov(param, Ω, t)` and `boundstep(param, d, Ω̄, t)` bound the spread of the sigma points
+and the step between iterations, see [`kalmanfilter_update_IPLF`](@ref). The section
+"Bounding the IPLF iterations" on the FFBS page of the documentation explains when they are
+needed and how to write them.
 
 Y is a vector of length T where Y[t] is the observation at time t (a scalar or a k-vector).
 U holds the controls: a T-vector if m = 1, otherwise a T×m matrix with uₜ in row t.
