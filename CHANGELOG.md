@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.5.0] - unreleased
+### Added
+- `kalmanfilter_update_IPLF` and both `FFBS_SLR!` methods take two optional functions that
+  bound the IPLF iterations (default `nothing`, the unbounded IPLF as before):
+  - `slrcov(param, Ω, t)`: the sigma points and the linear regression use the covariance it
+    returns in place of the current posterior covariance Ω, e.g. Ω with a bounded spread.
+    The Kalman update itself is unchanged.
+  - `boundstep(param, d, Ω̄, t)`: the step d from the current mean to the updated mean is
+    replaced by the step it returns, e.g. d shortened so that no linear predictor moves too
+    far, or to at most c standard deviations of the predicted covariance Ω̄. The updated
+    covariance is unchanged.
+- Documentation: a section "Bounding the IPLF iterations" on the FFBS page, on when the
+  bounds are needed and how to write them, with a generic bound and a bound on linear
+  predictors.
+
 ## [1.4.0] - 2026-12-06
 ### Fixed
 - `PGASsimulate!` gave a slightly wrong conditional distribution: in time steps without
