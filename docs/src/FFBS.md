@@ -3,6 +3,8 @@ FFBS!
 FFBSx!
 FFBS_unscented!
 FFBS_SLR!
+SigmaPointAverage
+CenterPoint
 FFBS_laplace!
 FFBS_montecarlo!
 ```

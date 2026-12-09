@@ -355,7 +355,7 @@ end
 """ 
     FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter;
         α = 1, β = 0, κ = 0, filter_output = false, sample_t0 = true, nFailure = Ref(0),
-        slrcov = nothing, boundstep = nothing)
+        slrcov = nothing, boundstep = nothing, outerexpectation = SigmaPointAverage())
     FFBS_SLR!(Draws, U, Y, A, B, condMoments, param, Σₙ, μ₀, Σ₀, maxIter,
         ScaleMat, Svec; kwargs...)
 
@@ -379,7 +379,9 @@ The IPLF runs at most `maxIter` iterations per time step.
 `slrcov(param, Ω, t)` and `boundstep(param, d, Ω̄, t)` bound the spread of the sigma points
 and the step between iterations, see [`kalmanfilter_update_IPLF`](@ref). The section
 "Bounding the IPLF iterations" on the FFBS page of the documentation explains when they are
-needed and how to write them.
+needed and how to write them. `outerexpectation` (`SigmaPointAverage()` or `CenterPoint()`)
+chooses how the outer expectation over the state in the IPLF moments is computed, see
+[`kalmanfilter_update_IPLF`](@ref).
 
 Y is a vector of length T where Y[t] is the observation at time t (a scalar or a k-vector).
 U holds the controls: a T-vector if m = 1, otherwise a T×m matrix with uₜ in row t.
@@ -404,7 +406,8 @@ stored in `Svec[:, :, t]`, and the state noise covariance is replaced by S * Σ�
 """
 function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
     μ₀, Σ₀, maxIter; α=1, β=0, κ=0, filter_output=false,
-    sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing)
+    sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing,
+    outerexpectation=SigmaPointAverage())
     T = length(Y)   # Number of time steps
     n = length(μ₀)  # Dimension of the state vector  
     q = size(U, 2)   # Dimension of the control vector
@@ -433,7 +436,7 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
         u = (q == 1) ? U[t] : U[t, :]
         filter_result = try
             kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMoments,
-                param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep)
+                param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep, outerexpectation)
         catch
             nFailure[] += 1
             return nothing
@@ -458,7 +461,8 @@ end
 
 function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
     μ₀, Σ₀, maxIter, ScaleMat, Svec; α=1, β=0, κ=0, filter_output=false,
-    sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing)
+    sample_t0=true, nFailure=Ref(0), slrcov=nothing, boundstep=nothing,
+    outerexpectation=SigmaPointAverage())
     T = length(Y)   # Number of time steps
     n = length(μ₀)  # Dimension of the state vector  
     q = size(U, 2)   # Dimension of the control vector
@@ -491,7 +495,7 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
             u = (q == 1) ? U[t] : U[t, :]
 
             kalmanfilter_update_IPLF(μ, Σ, u, Y[t], At, B, condMoments,
-                param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep)
+                param, Σₙt, t, maxIter, γ, ωₘ, ωₛ; slrcov, boundstep, outerexpectation)
         catch
             nFailure[] += 1
             return nothing

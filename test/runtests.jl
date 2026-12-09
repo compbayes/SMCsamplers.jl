@@ -7,3 +7,4 @@ include("PGASTest.jl")
 include("IPLFBoundsTest.jl")
 
 include("IPLFMomentsTest.jl")
+include("IPLFOuterExpectationTest.jl")

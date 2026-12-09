@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.7.0] - unreleased
+### Added
+- `FFBS_SLR!` and `kalmanfilter_update_IPLF` take a keyword `outerexpectation`: how the
+  outer expectation over the state in the laws of iterated expectation and variance is
+  computed for E(yₜ) and E[Cov(yₜ | xₜ)]. `SigmaPointAverage()` (default) is the standard
+  IPLF, the weighted average over the sigma points. `CenterPoint()` evaluates both at the
+  current mean (the center sigma point); the slope is still the sigma-point regression, so
+  the linearized model passes through (μ, E(yₜ | xₜ = μ)) and each iteration is like a
+  Gauss–Newton step with a sigma-point slope.
+
 ## [1.6.0] - 2026-12-09
 ### Changed
 - `FFBS_SLR!` and `kalmanfilter_update_IPLF` take one function `condMoments(param, x, t)`
