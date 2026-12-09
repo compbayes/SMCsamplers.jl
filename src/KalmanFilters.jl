@@ -230,9 +230,38 @@ function kalmanfilter_update_unscented(μ, Ω, u, y, A, B, C::Function, Cargs, �
 end
 
 
+"""
+    SigmaPointAverage()
+
+The outer expectation over the state in the IPLF moments, E(yₜ) = E[E(yₜ | xₜ)] and
+E[Cov(yₜ | xₜ)], is the weighted average over the sigma points: the standard iterated
+posterior linearization, where the linearization is fitted over the current posterior
+approximation. The default of `outerexpectation` in [`kalmanfilter_update_IPLF`](@ref) and
+[`FFBS_SLR!`](@ref).
+"""
+struct SigmaPointAverage end
+
+"""
+    CenterPoint()
+
+The outer expectation over the state in the IPLF moments, E(yₜ) = E[E(yₜ | xₜ)] and
+E[Cov(yₜ | xₜ)], is evaluated at the center sigma point, the current mean μ:
+E(yₜ | xₜ = μ) and Cov(yₜ | xₜ = μ). The slope of the linearization is still the
+regression over the sigma points, so the linearized model passes through (μ, E(yₜ | xₜ = μ))
+and its residual covariance is the mean squared error of the linearization around that
+point. Each iteration is then like a Gauss–Newton step with a sigma-point slope, and the
+iterations move towards (approximately) the posterior mode.
+"""
+struct CenterPoint end
+
+# The outer expectations of the conditional mean and covariance; the first sigma point is μ
+outermoments(::SigmaPointAverage, μₖ, Pcond, ωₘ) = (sum(ωₘ .* μₖ), sum(ωₘ .* Pcond))
+outermoments(::CenterPoint, μₖ, Pcond, ωₘ) = (μₖ[1], Pcond[1])
+
 """ 
     kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ, t,
-        maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
+        maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing,
+        outerexpectation = SigmaPointAverage())
 
 A single iterated posterior linearization filter (IPLF) update at time t of the state
 space model:
@@ -267,12 +296,19 @@ Two optional functions bound the iterations:
 When and how to use them, with examples: the section "Bounding the IPLF iterations" in the
 FFBS page of the documentation.
 
+`outerexpectation` chooses how the outer expectation over xₜ in the laws of iterated
+expectation and variance, E(yₜ) = E[E(yₜ | xₜ)] and Cov(yₜ) = E[Cov(yₜ | xₜ)] +
+Cov[E(yₜ | xₜ)], is computed for E(yₜ) and E[Cov(yₜ | xₜ)]: `SigmaPointAverage()` (the
+standard IPLF) or `CenterPoint()` (at the current mean, the center sigma point), see
+[`SigmaPointAverage`](@ref) and [`CenterPoint`](@ref).
+
 Returns the filtered mean and covariance, and the predicted mean and covariance.
 
 Reference: Simo Sarkka and Lennart Svensson (2023). Bayesian Filtering and Smoothing. Second Edition. Cambridge University Press.
 """
 function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ, t,
-    maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing)
+    maxIter, γ, ωₘ, ωₛ; slrcov = nothing, boundstep = nothing,
+    outerexpectation = SigmaPointAverage())
 
     ### Prior propagation
     μ̄ = A * μ .+ B * u
@@ -296,10 +332,10 @@ function kalmanfilter_update_IPLF(μ, Ω, u, y, A, B, condMoments, param, Σₙ,
         Pcond = last.(moments)    # conditional covariances
 
         ## Compute the required moments:
-        μₖ⁺ = sum(μₖ .* ωₘ) ## marginal mean of yₜ
+        μₖ⁺, R̄ = outermoments(outerexpectation, μₖ, Pcond, ωₘ) # E(yₜ) and E[Cov(yₜ|xₜ)]
         Δμ = reduce(hcat, [v .- μₖ⁺ for v in μₖ])'
         Pₖˣʸ = (χ .- μ) * Diagonal(ωₛ) * Δμ # cross-covariance between xₜ and yₜ
-        Pₖʸ = sum(ωₘ .* Pcond) +                                   # E[Cov(y|x)]
+        Pₖʸ = R̄ +                                                  # E[Cov(y|x)]
               sum(ωₛ .* [(v .- μₖ⁺) * (v .- μₖ⁺)' for v in μₖ])    # Cov(E[y|x])
 
         ## Linearization of measurement model using Equations (10.14).
