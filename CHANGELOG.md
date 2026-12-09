@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.7.0] - unreleased
+## [1.7.0] - 2026-12-09
 ### Added
 - `FFBS_SLR!` and `kalmanfilter_update_IPLF` take a keyword `outerexpectation`: how the
   outer expectation over the state in the laws of iterated expectation and variance is
