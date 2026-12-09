@@ -251,6 +251,17 @@ regression over the sigma points, so the linearized model passes through (μ, E(
 and its residual covariance is the mean squared error of the linearization around that
 point. Each iteration is then like a Gauss–Newton step with a sigma-point slope, and the
 iterations move towards (approximately) the posterior mode.
+
+The center-point measurement prediction is proposed for the iterated unscented Kalman
+filter by Skoglund, Gustafsson and Hendeby (2019), eq. (13b), where it corresponds to the
+cost function (y − h(x))ᵀR⁻¹(y − h(x)) + (x̂ − x)ᵀP⁻¹(x̂ − x) of the current state rather
+than of the expected measurement. They have additive noise with a fixed covariance R;
+evaluating the conditional covariance Cov(yₜ | xₜ) at the center point as well extends
+this to measurement models where it depends on the state.
+
+Reference: Martin A. Skoglund, Fredrik Gustafsson and Gustaf Hendeby (2019). On iterative
+unscented Kalman filter using optimization. 22nd International Conference on Information
+Fusion (FUSION).
 """
 struct CenterPoint end
 

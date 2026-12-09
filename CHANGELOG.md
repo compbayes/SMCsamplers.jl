@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+### Changed
+- Documentation: the `CenterPoint` docstring cites Skoglund, Gustafsson and Hendeby (2019)
+  for the center-point measurement prediction.
+
 ## [1.7.0] - 2026-12-09
 ### Added
 - `FFBS_SLR!` and `kalmanfilter_update_IPLF` take a keyword `outerexpectation`: how the
