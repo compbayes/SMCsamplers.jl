@@ -1,6 +1,10 @@
+# Backward sampling from the filter output. If the conditional draw at t < T fails (its
+# covariance is not numerically positive definite), the state at t is set to the draw at t + 1
+# and nFailure[] is incremented. A failure of the draw at T is not caught (nothing has been
+# written to Xdraws then); the FFBS functions catch it.
 # nSim = 1 method: Xdraws is (T + `sample_t0`) × n matrix
 @views function BackwardSampling!(Xdraws::AbstractMatrix, μ_filter, Σ_filter,
-    μ_pred, Σ_pred, A, μ₀, Σ₀; sample_t0=true)
+    μ_pred, Σ_pred, A, μ₀, Σ₀; sample_t0=true, nFailure=Ref(0))
     T, n = size(μ_filter)
     x = zeros(n)
     μback = zeros(n)
@@ -20,6 +24,7 @@
             rand!(MvNormal(μ_zero, Σback), x)
             Xdraws[t+sample_t0, :] .= μback .+ x
         catch
+            nFailure[] += 1
             Xdraws[t+sample_t0, :] .= Xdraws[t+1+sample_t0, :]
         end
     end
@@ -34,6 +39,7 @@
             rand!(MvNormal(μ_zero, Σback), x)
             Xdraws[1, :] .= μback .+ x
         catch
+            nFailure[] += 1
             Xdraws[1, :] .= Xdraws[2, :]
         end
     end
@@ -42,16 +48,16 @@ end
 # Thin wrapper: loop over sims and delegate to 2D
 # Not used, but may try it to avoid code duplication. Slower though
 function BackwardSamplingThin!(Xdraws::AbstractArray{<:Real,3}, μ_filter, Σ_filter,
-    μ_pred, Σ_pred, A, μ₀, Σ₀, nSim=1; sample_t0=true)
+    μ_pred, Σ_pred, A, μ₀, Σ₀, nSim=1; sample_t0=true, nFailure=Ref(0))
     for i in 1:nSim
         BackwardSampling!(@view(Xdraws[:, :, i]), μ_filter, Σ_filter, μ_pred, Σ_pred, A,
-            μ₀, Σ₀; sample_t0=sample_t0)
+            μ₀, Σ₀; sample_t0=sample_t0, nFailure=nFailure)
     end
 end
 
 # nSim > 1 method: Xdraws is (T + `sample_t0`) × n × nSim array — dispatch on AbstractArray
 @views function BackwardSampling!(Xdraws::AbstractArray{<:Real,3}, μ_filter, Σ_filter,
-    μ_pred, Σ_pred, A, μ₀, Σ₀; sample_t0=true)
+    μ_pred, Σ_pred, A, μ₀, Σ₀; sample_t0=true, nFailure=Ref(0))
     T, n = size(μ_filter)   # T does not include t=0, n is the dim of state
     nSim = size(Xdraws, 3)  # number of draws
     X = zeros(n, nSim)      # buffer, reused every t
@@ -74,6 +80,7 @@ end
             rand!(MvNormal(μ_zero, Σback), X) # exploit that Σback not a function of state
             Xdraws[t+sample_t0, :, :] .= μback .+ X
         catch
+            nFailure[] += 1
             Xdraws[t+sample_t0, :, :] .= Xdraws[t+1+sample_t0, :, :]
         end
     end
@@ -89,6 +96,7 @@ end
             rand!(MvNormal(μ_zero, Σback), X)
             Xdraws[1, :, :] .= μback .+ X
         catch
+            nFailure[] += 1
             Xdraws[1, :, :] .= Xdraws[2, :, :]
         end
     end
@@ -396,8 +404,10 @@ the first row holds the draw of x₀.
 Returns `nothing`, or the filtered means (T×n) and covariances (n×n×T) if `filter_output`
 is true.
 
-If the filter fails at some time step, `nFailure[]` is incremented and the function
-returns `nothing` early, leaving `Draws` unchanged.
+If the filter fails at some time step, or the backward draw at T fails, `nFailure[]` is
+incremented and the function returns `nothing` early, leaving `Draws` unchanged. If a backward
+draw at an earlier time fails (its covariance is not numerically positive definite), the state
+at that time is set to the draw at the next time and `nFailure[]` is incremented.
 
 A second method takes the extra positional arguments `ScaleMat` and `Svec`. At each t the
 n×n scaling matrix S = ScaleMat(param, μ, t) is evaluated at the current filtered mean μ,
@@ -449,8 +459,13 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
         Σ_pred[:, :, t] .= Σ̄
     end
 
-    BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
-        sample_t0=sample_t0)
+    try
+        BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
+            sample_t0=sample_t0, nFailure=nFailure)
+    catch
+        nFailure[] += 1
+        return nothing
+    end
 
     if filter_output
         return μ_filter, Σ_filter
@@ -508,8 +523,13 @@ function FFBS_SLR!(Draws, U, Y, A, B, condMoments::Function, param, Σₙ,
         Σ_pred[:, :, t] .= Σ̄
     end
 
-    BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
-        sample_t0=sample_t0)
+    try
+        BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
+            sample_t0=sample_t0, nFailure=nFailure)
+    catch
+        nFailure[] += 1
+        return nothing
+    end
 
     if filter_output
         return μ_filter, Σ_filter
@@ -575,8 +595,10 @@ the first row holds the draw of x₀.
 Returns `nothing`, or the filtered means (T×n) and covariances (n×n×T) if `filter_output`
 is true.
 
-If the filter fails at some time step, `nFailure[]` is incremented and the function
-returns `nothing` early, leaving `Draws` unchanged.
+If the filter fails at some time step, or the backward draw at T fails, `nFailure[]` is
+incremented and the function returns `nothing` early, leaving `Draws` unchanged. If a backward
+draw at an earlier time fails (its covariance is not numerically positive definite), the state
+at that time is set to the draw at the next time and `nFailure[]` is incremented.
 
 A second method takes the extra positional arguments `ScaleMat` and `Svec`. At each t the
 n×n scaling matrix S = ScaleMat(θ, μ, t) is evaluated at the current filtered mean μ,
@@ -621,7 +643,7 @@ function FFBS_laplace!(Draws, U, Y, A, B, Σₙ, μ₀, Σ₀, observation, θ;
 
     try
         BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
-            sample_t0=sample_t0)
+            sample_t0=sample_t0, nFailure=nFailure)
     catch
         nFailure[] += 1
         return nothing
@@ -675,8 +697,13 @@ function FFBS_laplace!(Draws, U, Y, A, B, Σₙ, μ₀, Σ₀, observation, θ, 
         Σ_pred[:, :, t] .= Σ̄
     end
 
-    BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
-        sample_t0=sample_t0)
+    try
+        BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
+            sample_t0=sample_t0, nFailure=nFailure)
+    catch
+        nFailure[] += 1
+        return nothing
+    end
 
     if filter_output
         return μ_filter, Σ_filter
@@ -713,8 +740,10 @@ the first row holds the draw of x₀.
 Returns `nothing`, or the filtered means (T×n) and covariances (n×n×T) if `filter_output`
 is true.
 
-If the filter fails at some time step, `nFailure[]` is incremented and the function
-returns `nothing` early, leaving `Draws` unchanged.
+If the filter fails at some time step, or the backward draw at T fails, `nFailure[]` is
+incremented and the function returns `nothing` early, leaving `Draws` unchanged. If a backward
+draw at an earlier time fails (its covariance is not numerically positive definite), the state
+at that time is set to the draw at the next time and `nFailure[]` is incremented.
 
 """
 function FFBS_montecarlo!(Draws, U, Y, A, B, Σₙ, μ₀, Σ₀, observation, θ;
@@ -752,8 +781,13 @@ function FFBS_montecarlo!(Draws, U, Y, A, B, Σₙ, μ₀, Σ₀, observation, �
         Σ_pred[:, :, t] .= Σ̄
     end
 
-    BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
-        sample_t0=sample_t0)
+    try
+        BackwardSampling!(Draws, μ_filter, Σ_filter, μ_pred, Σ_pred, A, μ₀, Σ₀;
+            sample_t0=sample_t0, nFailure=nFailure)
+    catch
+        nFailure[] += 1
+        return nothing
+    end
 
     if filter_output
         return μ_filter, Σ_filter
