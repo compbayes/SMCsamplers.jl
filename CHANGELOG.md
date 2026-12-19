@@ -1,7 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [1.7.1] - 2026-12-19
+### Fixed
+- `FFBS_laplace!` with scaling, `FFBS_SLR!` (with and without scaling) and `FFBS_montecarlo!`
+  no longer throw when the backward draw at T fails (a filtered covariance that is not
+  numerically positive definite, e.g. with full scaling matrices and innovation variances
+  that differ by many orders of magnitude): as in `FFBS_laplace!` without scaling, `nFailure[]`
+  is incremented and `Draws` is left unchanged.
 ### Changed
+- `nFailure` also counts the backward draws at t < T that fail and are replaced by the draw
+  at t + 1 (before, these replacements were silent). `BackwardSampling!` takes a keyword
+  `nFailure`.
 - Documentation: the `CenterPoint` docstring cites Skoglund, Gustafsson and Hendeby (2019)
   for the center-point measurement prediction.
 
