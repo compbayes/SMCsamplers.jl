@@ -3,6 +3,13 @@ function ESS(w)
     return 1 / sum(w .^ 2)
 end
 
+# Normalized weights from unnormalized log weights. The largest log weight is subtracted before
+# exponentiating, so that the weights cannot all underflow to zero.
+function normalize_logweights(logweights)
+    w = exp.(logweights .- maximum(logweights))
+    return w / sum(w)
+end
+
 """
     multinomial(w, n = length(w))
 

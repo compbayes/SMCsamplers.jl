@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.7.2] - 2026-12-26
+### Fixed
+- `PGASsimulate!` no longer fails (`nFailure` incremented and the reference path returned)
+  when the particles with non-negligible weight are all far from the reference path, or when
+  the weights accumulated between resampling steps underflow. The weights are now kept on the
+  log scale until they are normalized, also in the ancestor sampling, where a reference
+  particle whose weight underflows can still be drawn as its own ancestor.
+
 ## [1.7.1] - 2026-12-19
 ### Fixed
 - `FFBS_laplace!` with scaling, `FFBS_SLR!` (with and without scaling) and `FFBS_montecarlo!`
