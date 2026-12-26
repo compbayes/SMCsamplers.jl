@@ -24,9 +24,9 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
         T = T + 1 # t = 1 now really corresponds to t=0 in y
     end
     a = zeros(Int, N, T)    # Ancestor indices
-    w = zeros(N, T)         # Weights
+    w = zeros(N, T)         # Normalized weights
     γ = zeros(N)
-    logweights = zeros(N)
+    logweights = zeros(N)   # Unnormalized log weights, accumulated since the last resampling
     ESSthreshold = ess_threshold * N
     ResampleCount = 0
     try 
@@ -52,8 +52,7 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                     end
                 end
 
-                weights = exp.(logweights .- maximum(logweights))
-                w[:,t] = weights/sum(weights) # Save the normalized weights
+                w[:,t] = normalize_logweights(logweights)
 
                 ind = collect(1:N)
             else # t ≥ 2
@@ -82,12 +81,11 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                         γ[n] = logpdf(transition(param, (p==1) ? x[1] : x, t-sample_t0), 
                             (p==1) ? xref[1] : xref)
                     end
-                    w_as = w[:,t-1] .* exp.(γ .- maximum(γ))
-                    w_as = w_as/sum(w_as)
+                    w_as = normalize_logweights(logweights .+ γ)
                     ind[N] = findfirst(rand(1) .<= cumsum(w_as))
                 end
                 if resample
-                    w[:,t-1] .= 1/N
+                    logweights .= 0 # equal weights after resampling
                 end
 
                 # Store the ancestor indices
@@ -105,13 +103,11 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                 # Compute importance weights
                 for n in 1:N
                     x = @view X[n,:,t]
-                    logweights[n] = logpdf(observation(param, (p==1) ? x[1] : x, t-sample_t0), 
+                    logweights[n] += logpdf(observation(param, (p==1) ? x[1] : x, t-sample_t0), 
                         y[t-sample_t0]) 
                 end
 
-                weights = w[:,t-1] .* exp.(logweights .- maximum(logweights))
-
-                w[:,t] = weights/sum(weights) # Save the normalized weights
+                w[:,t] = normalize_logweights(logweights)
             end
             
         end

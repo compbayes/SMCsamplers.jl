@@ -83,6 +83,41 @@ end
         @test total < 20T
     end
 
+    # A reference path so far from the free particles that weights and transition densities
+    # underflow to zero when they are not kept on the log scale.
+    @testset "Reference path far from the free particles" begin
+        N = 10
+        X = zeros(N, 1, T + 1)
+        nFailure = Ref(0)
+        Xref = fill(1000.0, T + 1, 1)
+        for threshold in (1.0, 0.5), _ in 1:20
+            PGASsimulate!(X, y, 1, N, nothing, prior, transition, observation, prior,
+                          multinomial, Xref; nFailure, ess_threshold = threshold)
+        end
+        @test nFailure[] == 0
+
+        # At x = 50 the weight of the reference particle underflows (log weight ≈ -1250), but
+        # with a transition variance of 0.01 the free particles are far less likely ancestors
+        # (log density ≈ -125 000): the reference particle must keep its own path.
+        Xref = fill(50.0, T + 1, 1)
+        PGASsimulate!(X, zeros(T), 1, N, nothing, prior, (θ, x, t) -> Normal(x, 0.1),
+                      (θ, x, t) -> Normal(x, 1), prior, multinomial, Xref; nFailure)
+        @test nFailure[] == 0
+        @test X[N, :, :]' == Xref
+    end
+
+    # Without resampling the weights accumulate over time. Here y₁ and y₂ favour different
+    # particles, so that every product of the two weights underflows.
+    @testset "Accumulated weights do not underflow" begin
+        N = 100
+        X = zeros(N, 1, 3)
+        nFailure = Ref(0)
+        PGASsimulate!(X, [1.0, -1.0], 1, N, nothing, prior, (θ, x, t) -> Normal(x, 1e-3),
+                      (θ, x, t) -> Normal(x, 0.01), prior, multinomial;
+                      nFailure, ess_threshold = 0.0)
+        @test nFailure[] == 0
+    end
+
     # PGAS with few particles must target the smoothing distribution exactly. The mean and
     # second moment of every xₜ are compared with the closed form, with standard errors from
     # the spread of independent chains (valid however slowly a chain mixes). Before 1.4.0,
