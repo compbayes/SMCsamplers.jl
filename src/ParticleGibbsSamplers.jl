@@ -82,7 +82,7 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
                             (p==1) ? xref[1] : xref)
                     end
                     w_as = normalize_logweights(logweights .+ γ)
-                    ind[N] = findfirst(rand(1) .<= cumsum(w_as))
+                    ind[N] = rand(Categorical(w_as))
                 end
                 if resample
                     logweights .= 0 # equal weights after resampling
@@ -121,7 +121,7 @@ function PGASsimulate!(X, y, p, N, param, prior, transition, observation,
             ind = a[ind,t]
         end
         # Finally, sample a trajectory and return it
-        J = findfirst(rand(1) .<= cumsum(w[:,T]))   
+        J = rand(Categorical(w[:,T]))
         return X[J,:,:]' 
     catch
         nFailure[] += 1

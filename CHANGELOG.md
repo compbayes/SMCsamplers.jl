@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.3] - 2026-12-29
+### Changed
+- `PGASsimulate!` draws the ancestor of the reference particle and the final trajectory with
+  `rand(Categorical(w))`. The distribution of the draws is unchanged, but the draws for a
+  given seed can differ from 1.7.2.
+- `[compat]` has an entry for `Utils` (1.4.0).
+
 ## [1.7.2] - 2026-12-26
 ### Fixed
 - `PGASsimulate!` no longer fails (`nFailure` incremented and the reference path returned)
