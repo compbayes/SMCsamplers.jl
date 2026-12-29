@@ -1,6 +1,6 @@
 name = "SMCsamplers"
 uuid = "2328efba-24c2-4a10-a32f-a74f69d05fca"
-version = "1.7.2"
+version = "1.7.3"
 authors = ["Mattias Villani", "Yijie Niu", "Ganna Fagerberg", "Oskar Gustafsson"]
 
 [deps]
@@ -41,6 +41,7 @@ Profile = "1.11.0"
 Random = "1.11.0"
 Revise = "3.8.1"
 Statistics = "1.11.1"
+Utils = "1.4.0"
 julia = "1"
 
 [extras]
